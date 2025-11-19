@@ -1,0 +1,28 @@
+prometheus:
+  enabled: true
+  retention: 30d
+  storageSize: 50Gi
+
+grafana:
+  enabled: true
+  adminUser: admin
+  adminPassword: changeme
+  persistence:
+    enabled: true
+    size: 10Gi
+
+loki:
+  enabled: true
+  persistence:
+    enabled: true
+    size: 50Gi
+
+tempo:
+  enabled: true
+  persistence:
+    enabled: true
+    size: 20Gi
+
+otelCollector:
+  enabled: true
+

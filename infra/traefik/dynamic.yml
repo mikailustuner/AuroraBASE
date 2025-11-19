@@ -1,0 +1,114 @@
+tls:
+  stores:
+    default:
+      defaultCertificate:
+        # Archive dizinindeki gerçek dosyaları kullan (symlink'ler container içinde çalışmayabilir)
+        certFile: /etc/letsencrypt/archive/udkdigital.cloud/fullchain1.pem
+        keyFile: /etc/letsencrypt/archive/udkdigital.cloud/privkey1.pem
+
+http:
+  middlewares:
+    default-headers:
+      headers:
+        stsSeconds: 63072000
+        stsIncludeSubdomains: true
+        stsPreload: true
+        forceSTSHeader: true
+        frameDeny: true
+        browserXssFilter: true
+        contentTypeNosniff: true
+        referrerPolicy: "strict-origin-when-cross-origin"
+    compress:
+      compress: {}
+
+  routers:
+    root-domain:
+      rule: "Host(`udkdigital.cloud`)"
+      entryPoints: ["websecure"]
+      service: aurora-console
+      tls: {}
+      middlewares: ["default-headers","compress"]
+    traefik-dashboard:
+      rule: "Host(`monitor.udkdigital.cloud`) && PathPrefix(`/traefik`)"
+      entryPoints: ["websecure"]
+      service: api@internal
+      tls: {}
+      middlewares: ["default-headers","compress"]
+    aurora-console:
+      rule: "Host(`console.udkdigital.cloud`)"
+      entryPoints: ["websecure"]
+      service: aurora-console
+      tls: {}
+      middlewares: ["default-headers","compress"]
+    aurora-api:
+      rule: "Host(`api.udkdigital.cloud`)"
+      entryPoints: ["websecure"]
+      service: aurora-control-plane
+      tls: {}
+      middlewares: ["default-headers","compress"]
+    aurora-auth-api:
+      rule: "Host(`api.udkdigital.cloud`) && PathPrefix(`/auth`)"
+      entryPoints: ["websecure"]
+      service: aurora-auth
+      tls: {}
+      middlewares: ["default-headers","compress"]
+    aurora-project-auth-api:
+      rule: "Host(`api.udkdigital.cloud`) && PathPrefix(`/projects`) && Path(`/projects/{projectId}/auth`)"
+      entryPoints: ["websecure"]
+      service: aurora-auth
+      tls: {}
+      middlewares: ["default-headers","compress"]
+    aurora-database-api:
+      rule: "Host(`api.udkdigital.cloud`) && PathPrefix(`/database`)"
+      entryPoints: ["websecure"]
+      service: aurora-database
+      tls: {}
+      middlewares: ["default-headers","compress"]
+    aurora-storage-api:
+      rule: "Host(`api.udkdigital.cloud`) && PathPrefix(`/storage`)"
+      entryPoints: ["websecure"]
+      service: aurora-storage
+      tls: {}
+      middlewares: ["default-headers","compress"]
+    aurora-realtime-api:
+      rule: "Host(`api.udkdigital.cloud`) && PathPrefix(`/projects`) && Path(`/projects/{projectId}/realtime`)"
+      entryPoints: ["websecure"]
+      service: aurora-realtime
+      tls: {}
+      middlewares: ["default-headers","compress"]
+    aurora-functions-api:
+      rule: "Host(`api.udkdigital.cloud`) && PathPrefix(`/projects`) && Path(`/projects/{projectId}/functions`)"
+      entryPoints: ["websecure"]
+      service: aurora-functions
+      tls: {}
+      middlewares: ["default-headers","compress"]
+
+  services:
+    aurora-console:
+      loadBalancer:
+        servers:
+          - url: "http://aurora-console:80"
+    aurora-control-plane:
+      loadBalancer:
+        servers:
+          - url: "http://aurora-control-plane:4600"
+    aurora-auth:
+      loadBalancer:
+        servers:
+          - url: "http://aurora-auth:4601"
+    aurora-database:
+      loadBalancer:
+        servers:
+          - url: "http://aurora-database:4602"
+    aurora-storage:
+      loadBalancer:
+        servers:
+          - url: "http://aurora-storage:4603"
+    aurora-realtime:
+      loadBalancer:
+        servers:
+          - url: "http://aurora-realtime:4604"
+    aurora-functions:
+      loadBalancer:
+        servers:
+          - url: "http://aurora-functions:4605"

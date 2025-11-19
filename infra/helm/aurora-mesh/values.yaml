@@ -1,0 +1,22 @@
+project:
+  id: demo
+  slug: demo
+  bucket: aurora-demo
+  database: aurora_demo
+  databaseHost: postgres
+  databasePort: 5432
+  databaseUser: aurora_demo_srv
+minio:
+  endpoint: minio
+  accessKey: aurora
+  secretKey: aurora-secret
+redis:
+  url: redis://redis:6379/0
+kafka:
+  brokers: kafka:9092
+otel:
+  endpoint: http://otel-collector:4317
+imageRegistry: ghcr.io/aurorastack
+serviceAccount:
+  create: true
+  name: ""

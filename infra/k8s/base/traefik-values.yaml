@@ -1,0 +1,27 @@
+ingressRoute:
+  dashboard:
+    enabled: true
+    domain: monitor.aurorastack.local
+additionalArguments:
+  - "--entrypoints.web.address=:80"
+  - "--entrypoints.websecure.address=:443"
+  - "--providers.kubernetesingress"
+  - "--providers.kubernetescrd"
+  - "--api.dashboard=true"
+  - "--accesslog=true"
+  - "--metrics.prometheus=true"
+service:
+  annotations:
+    metallb.universe.tf/address-pool: default
+  spec:
+    loadBalancerIP: "${TRAEFIK_LB_IP:-}"
+ports:
+  web:
+    redirectTo: websecure
+certResolvers:
+  letsencrypt:
+    email: ops@aurorastack.local
+    tlsChallenge: true
+persistence:
+  enabled: true
+  path: /data

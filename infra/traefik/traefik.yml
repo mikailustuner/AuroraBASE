@@ -1,0 +1,56 @@
+entryPoints:
+  web:
+    address: ":80"
+    transport:
+      respondingTimeouts:
+        readTimeout: 10s
+        writeTimeout: 10s
+        idleTimeout: 90s
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+  websecure:
+    address: ":443"
+    transport:
+      respondingTimeouts:
+        readTimeout: 10s
+        writeTimeout: 10s
+        idleTimeout: 90s
+  metrics:
+    address: ":8082"
+
+api:
+  insecure: false
+  dashboard: true
+
+log:
+  level: WARN
+  format: json
+
+accessLog: {}
+
+providers:
+  docker:
+    endpoint: "unix:///var/run/docker.sock"
+    exposedByDefault: false
+    network: traefik
+  file:
+    filename: /etc/traefik/dynamic.yml
+    watch: true
+
+# Manuel SSL sertifikaları kullanıldığı için certificatesResolvers devre dışı
+# Eğer otomatik Let's Encrypt'e geri dönmek istersen, bu bölümü tekrar aktif et
+# certificatesResolvers:
+#   letsencrypt:
+#     acme:
+#       email: admin@udkdigital.cloud
+#       storage: /letsencrypt/acme.json
+#       httpChallenge:
+#         entryPoint: web
+
+metrics:
+  prometheus:
+    entryPoint: metrics
+    buckets: [0.1,0.3,1.2,5.0]

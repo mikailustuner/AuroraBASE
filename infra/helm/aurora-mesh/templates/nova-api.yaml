@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "aurora-mesh.fullname" . }}-nova-api
+  labels:
+    app.kubernetes.io/name: nova-api
+    aurora.dev/project-id: {{ .Values.project.id }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nova-api
+      aurora.dev/project-id: {{ .Values.project.id }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nova-api
+        aurora.dev/project-id: {{ .Values.project.id }}
+    spec:
+      serviceAccountName: {{ include "aurora-mesh.serviceAccountName" . }}
+      containers:
+        - name: nova-api
+          image: {{ .Values.imageRegistry }}/nova-api:{{ .Chart.AppVersion }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "aurora-mesh.fullname" . }}-config
+            - secretRef:
+                name: aurora-secrets
+          ports:
+            - containerPort: 4000
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "aurora-mesh.fullname" . }}-nova-api
+spec:
+  selector:
+    app.kubernetes.io/name: nova-api
+    aurora.dev/project-id: {{ .Values.project.id }}
+  ports:
+    - port: 80
+      targetPort: 4000

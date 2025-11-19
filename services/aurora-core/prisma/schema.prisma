@@ -1,0 +1,213 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Project {
+  id          String    @id @default(uuid())
+  name        String
+  slug        String    @unique
+  description String?
+  status      ProjectStatus @default(provisioning)
+  jwtSecret   String    @default(uuid())
+  config      Json?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  apiKeys              ApiKey[]
+  services             ServiceInstance[]
+  databases            DatabaseInstance[]
+  storage              StorageBucket?
+  authUsers            ProjectAuthUser[]
+  authProviders        ProjectAuthProvider[]
+  rlsPolicies          ProjectRLSPolicy[]
+  realtimeChannels     ProjectRealtimeChannel[]
+  edgeFunctions        ProjectEdgeFunction[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model ApiKey {
+  id        String   @id @default(uuid())
+  type      ApiKeyType
+  key       String   @unique
+  createdAt DateTime @default(now())
+  rotatedAt DateTime?
+  project   Project  @relation(fields: [projectId], references: [id])
+  projectId String
+
+  @@unique([projectId, type], name: "projectId_type")
+  @@index([projectId])
+}
+
+model DatabaseInstance {
+  id        String   @id @default(uuid())
+  name      String
+  host      String
+  port      Int
+  user      String
+  password  String
+  project   Project  @relation(fields: [projectId], references: [id])
+  projectId String
+}
+
+model StorageBucket {
+  id        String   @id @default(uuid())
+  bucket    String   @unique
+  region    String?
+  endpoint  String
+  project   Project  @relation(fields: [projectId], references: [id])
+  projectId String   @unique
+}
+
+model ServiceInstance {
+  id        String   @id @default(uuid())
+  name      String
+  type      ServiceType
+  url       String
+  namespace String
+  status    String
+  project   Project  @relation(fields: [projectId], references: [id])
+  projectId String
+
+  @@index([projectId])
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+}
+
+model UserInvite {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  token     String   @default(uuid())
+  createdAt DateTime @default(now())
+}
+
+model AdminUser {
+  id          String    @id @default(uuid())
+  username    String    @unique
+  totpSecret  String?
+  totpEnabled Boolean   @default(false)
+  lastLogin   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  sessions    Session[]
+}
+
+model Session {
+  id           String    @id @default(uuid())
+  adminUser    AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+  adminUserId  String
+  refreshToken String    @unique
+  expiresAt    DateTime
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime  @default(now())
+
+  @@index([adminUserId])
+  @@index([refreshToken])
+  @@index([expiresAt])
+}
+
+model ProjectAuthUser {
+  id        String   @id @default(uuid())
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId String
+  userId    String   // User ID in project database auth.users table
+  email     String
+  metadata  Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([projectId])
+  @@index([projectId, userId])
+}
+
+model ProjectAuthProvider {
+  id          String   @id @default(uuid())
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId   String
+  providerId  String   // Provider ID in project database auth.providers table
+  type        String   // google, github, etc.
+  enabled     Boolean  @default(true)
+  config      Json     // OAuth client ID, secret, etc.
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([projectId])
+  @@unique([projectId, providerId])
+}
+
+model ProjectRLSPolicy {
+  id          String   @id @default(uuid())
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId   String
+  policyId    String   // Policy name in PostgreSQL
+  tableName   String
+  operation   String   // SELECT, INSERT, UPDATE, DELETE, ALL
+  definition  String   // Policy SQL definition
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([projectId])
+  @@unique([projectId, policyId, tableName])
+}
+
+model ProjectRealtimeChannel {
+  id          String   @id @default(uuid())
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId   String
+  channelId   String   // Channel ID in project database realtime.channels table
+  name        String
+  config      Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([projectId])
+  @@unique([projectId, channelId])
+}
+
+model ProjectEdgeFunction {
+  id          String   @id @default(uuid())
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId   String
+  name        String
+  code        String   @db.Text
+  version     Int      @default(1)
+  status      String   @default("draft") // draft, deployed, error
+  deployedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([projectId])
+  @@unique([projectId, name, version])
+}
+
+enum ProjectStatus {
+  provisioning
+  ready
+  error
+  deleting
+}
+
+enum ApiKeyType {
+  public
+  service
+  admin
+}
+
+enum ServiceType {
+  NOVA_API
+  ION_GRAPHQL
+  SENTINEL_AUTH
+  ATLAS_STORAGE
+  FLUX_REALTIME
+  PULSE_EVENTS
+}

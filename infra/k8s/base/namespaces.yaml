@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aurora-system
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aurora-observability
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aurora-network

@@ -1,0 +1,75 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model AdminUser {
+  id          String    @id @default(uuid())
+  username    String    @unique
+  totpSecret  String?
+  totpEnabled Boolean   @default(false)
+  lastLogin   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  sessions    Session[]
+}
+
+model Session {
+  id           String    @id @default(uuid())
+  adminUser    AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+  adminUserId  String
+  refreshToken String    @unique
+  expiresAt    DateTime
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime  @default(now())
+
+  @@index([adminUserId])
+  @@index([refreshToken])
+  @@index([expiresAt])
+}
+
+model ProjectAuthUser {
+  id        String   @id @default(uuid())
+  projectId String
+  userId    String
+  email     String
+  metadata  Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([projectId])
+  @@index([projectId, userId])
+}
+
+model ProjectAuthProvider {
+  id          String   @id @default(uuid())
+  projectId   String
+  providerId  String
+  type        String
+  enabled     Boolean  @default(true)
+  config      Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([projectId])
+  @@unique([projectId, providerId])
+}
+
+model ProjectRLSPolicy {
+  id          String   @id @default(uuid())
+  projectId   String
+  policyId    String
+  tableName   String
+  operation   String
+  definition  String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([projectId])
+  @@unique([projectId, policyId, tableName])
+}
+

@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "aurora-mesh.fullname" . }}-pulse-events
+  labels:
+    app.kubernetes.io/name: pulse-events
+    aurora.dev/project-id: {{ .Values.project.id }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pulse-events
+      aurora.dev/project-id: {{ .Values.project.id }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pulse-events
+        aurora.dev/project-id: {{ .Values.project.id }}
+    spec:
+      containers:
+        - name: pulse-events
+          image: {{ .Values.imageRegistry }}/pulse-events:{{ .Chart.AppVersion }}
+          env:
+            - name: PORT
+              value: "4500"
+            - name: PROJECT_SLUG
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "aurora-mesh.fullname" . }}-config
+                  key: PROJECT_SLUG
+            - name: KAFKA_BROKERS
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "aurora-mesh.fullname" . }}-config
+                  key: KAFKA_BROKERS
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "aurora-mesh.fullname" . }}-config
+                  key: OTEL_EXPORTER_OTLP_ENDPOINT
+          ports:
+            - containerPort: 4500
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "aurora-mesh.fullname" . }}-pulse-events
+spec:
+  selector:
+    app.kubernetes.io/name: pulse-events
+    aurora.dev/project-id: {{ .Values.project.id }}
+  ports:
+    - port: 80
+      targetPort: 4500

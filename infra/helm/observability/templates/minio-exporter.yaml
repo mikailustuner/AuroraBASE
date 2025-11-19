@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minio-exporter
+  namespace: aurora-observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: minio-exporter
+  template:
+    metadata:
+      labels:
+        app: minio-exporter
+    spec:
+      containers:
+        - name: minio-exporter
+          image: minio/minio:RELEASE.2024-02-29T03-56-32Z
+          command:
+            - /bin/sh
+            - -c
+            - |
+              minio server /data --console-address :9001 &
+              sleep 2
+              mc alias set local http://localhost:9000 aurora aurora-secret
+              while true; do sleep 30; done
+          env:
+            - name: MINIO_ROOT_USER
+              value: "aurora"
+            - name: MINIO_ROOT_PASSWORD
+              value: "aurora-secret"
+          ports:
+            - containerPort: 9290
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio-exporter
+  namespace: aurora-observability
+spec:
+  selector:
+    app: minio-exporter
+  ports:
+    - port: 9290
+      targetPort: 9290
+

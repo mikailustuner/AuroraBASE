@@ -1,0 +1,26 @@
+http:
+  middlewares:
+    default-headers:
+      headers:
+        stsSeconds: 63072000
+        stsIncludeSubdomains: true
+        stsPreload: true
+        forceSTSHeader: true
+        frameDeny: true
+        browserXssFilter: true
+        contentTypeNosniff: true
+        referrerPolicy: "strict-origin-when-cross-origin"
+    compress:
+      compress: {}
+
+  routers:
+    traefik-dashboard:
+      rule: "Host(`monitor.${DOMAIN_BASE}`) && PathPrefix(`/traefik`)"
+      entryPoints: ["websecure"]
+      service: api@internal
+      tls:
+        certResolver: letsencrypt
+      middlewares: ["default-headers","compress"]
+
+  services: {}
+

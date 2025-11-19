@@ -1,0 +1,25 @@
+http:
+  routers:
+    aurora-core-api:
+      rule: "Host(`core.udkdigital.cloud`)"
+      entryPoints: ["websecure"]
+      service: aurora-core
+      tls: {}
+    aurora-projects:
+      rule: "HostRegexp(`{project:[a-z0-9-]+}\.apps\.udkdigital\.cloud`)"
+      entryPoints: ["websecure"]
+      service: aurora-kube-api
+      tls: {}
+      middlewares:
+        - strip-prefix@file
+  middlewares:
+    strip-prefix:
+      stripPrefixRegex:
+        - "/api"
+  services:
+    aurora-core:
+      loadBalancer:
+        servers:
+          - url: "http://aurora-core:4600"
+    aurora-kube-api:
+      kubernetesCRD: {}

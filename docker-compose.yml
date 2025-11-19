@@ -1,0 +1,268 @@
+version: "3.9"
+services:
+  traefik:
+    image: traefik:v3.0
+    command:
+      - "--configFile=/traefik.yml"
+      - "--providers.file.filename=/etc/traefik/dynamic.yml"
+      - "--providers.file.watch=true"
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - DOMAIN_BASE=${DOMAIN_BASE:-udkdigital.cloud}
+      - TRAEFIK_ACME_EMAIL=${TRAEFIK_ACME_EMAIL:-admin@udkdigital.cloud}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./infra/traefik/traefik.yml:/traefik.yml:ro
+      - ./infra/traefik/dynamic.yml:/etc/traefik/dynamic.yml:ro
+      - ./infra/traefik/dynamic-project-routing.yml:/etc/traefik/dynamic-project-routing.yml:ro
+      - traefik-acme:/letsencrypt
+      # Manuel SSL sertifikaları için (tüm letsencrypt dizini mount ediliyor ki symlink'ler çalışsın)
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+    networks:
+      - edge
+
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_postgres}
+      POSTGRES_USER: ${POSTGRES_USER:-aurora}
+      POSTGRES_DB: ${POSTGRES_DB:-aurora-core}
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_connections=200"]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aurora} -d ${POSTGRES_DB:-aurora-core}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - core
+
+  redis:
+    image: redis:7
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - core
+
+  nats:
+    image: nats:2
+    command: ["-js"]
+    networks:
+      - core
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-aurora}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-aurora-secret}
+    volumes:
+      - minio-data:/data
+    networks:
+      - core
+
+  aurora-control-plane:
+    build:
+      context: .
+      dockerfile: ./services/aurora-core/Dockerfile
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aurora}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-aurora-core}
+      # DATABASE_URL is set by entrypoint.sh with URL-encoded password
+      REDIS_URL: redis://redis:6379/0
+      NATS_URL: nats://nats:4222
+      MINIO_ENDPOINT: minio
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-aurora}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-aurora-secret}
+      CONTROL_PLANE_DOMAIN: ${CONTROL_PLANE_DOMAIN:-udkdigital.cloud}
+      PORT: 4600
+      JWT_SECRET: ${JWT_SECRET:-change-me-jwt-secret}
+    ports:
+      - "4600:4600"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4600/health/liveness"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      minio:
+        condition: service_started
+      nats:
+        condition: service_started
+    networks:
+      - core
+      - edge
+
+  aurora-auth:
+    build:
+      context: .
+      dockerfile: ./services/aurora-auth/Dockerfile
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aurora}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-aurora-core}
+      # DATABASE_URL is set by entrypoint.sh with URL-encoded password
+      REDIS_URL: redis://redis:6379/0
+      PORT: 4601
+      JWT_SECRET: ${JWT_SECRET:-change-me-jwt-secret}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-change-me-refresh-secret}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      CONTROL_PLANE_URL: http://aurora-control-plane:4600
+    ports:
+      - "4601:4601"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4601/health/liveness"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      aurora-control-plane:
+        condition: service_started
+    networks:
+      - core
+      - edge
+
+  aurora-database:
+    build:
+      context: .
+      dockerfile: ./services/aurora-database/Dockerfile
+    environment:
+      PORT: 4602
+      JWT_SECRET: ${JWT_SECRET:-change-me-jwt-secret}
+      CONTROL_PLANE_URL: http://aurora-control-plane:4600
+      AUTH_SERVICE_URL: http://aurora-auth:4601
+    ports:
+      - "4602:4602"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4602/health/liveness"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      aurora-control-plane:
+        condition: service_started
+      aurora-auth:
+        condition: service_started
+    networks:
+      - core
+      - edge
+
+  aurora-storage:
+    build:
+      context: .
+      dockerfile: ./services/aurora-storage/Dockerfile
+    environment:
+      PORT: 4603
+      JWT_SECRET: ${JWT_SECRET:-change-me-jwt-secret}
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: 9000
+      MINIO_USE_SSL: "false"
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-aurora}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-aurora-secret}
+      CONTROL_PLANE_URL: http://aurora-control-plane:4600
+    ports:
+      - "4603:4603"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4603/health/liveness"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      minio:
+        condition: service_started
+      aurora-control-plane:
+        condition: service_started
+    networks:
+      - core
+      - edge
+
+  aurora-realtime:
+    build:
+      context: .
+      dockerfile: ./services/aurora-realtime/Dockerfile
+    environment:
+      PORT: 4604
+      JWT_SECRET: ${JWT_SECRET:-change-me-jwt-secret}
+      CONTROL_PLANE_URL: http://aurora-control-plane:4600
+    ports:
+      - "4604:4604"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4604/health/liveness"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      aurora-control-plane:
+        condition: service_started
+    networks:
+      - core
+      - edge
+
+  aurora-functions:
+    build:
+      context: .
+      dockerfile: ./services/aurora-functions/Dockerfile
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aurora}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-aurora-core}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-aurora}:${POSTGRES_PASSWORD:-change_me_postgres}@postgres:5432/${POSTGRES_DB:-aurora-core}
+      PORT: 4605
+      JWT_SECRET: ${JWT_SECRET:-change-me-jwt-secret}
+    ports:
+      - "4605:4605"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4605/health/liveness"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - core
+      - edge
+
+  aurora-console:
+    build:
+      context: ./apps/aurora-console
+      args:
+        VITE_API_URL: https://api.udkdigital.cloud
+    ports:
+      - "5173:80"
+    depends_on:
+      - aurora-control-plane
+    networks:
+      - edge
+
+networks:
+  edge:
+  core:
+
+volumes:
+  postgres-data:
+  minio-data:
+  traefik-acme:

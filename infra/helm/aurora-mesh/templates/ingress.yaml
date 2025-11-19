@@ -1,0 +1,60 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "aurora-mesh.fullname" . }}
+  annotations:
+    traefik.ingress.kubernetes.io/router.rule: Host(`{{ .Values.project.slug }}.apps.{{ .Values.domain }}`)
+    cert-manager.io/cluster-issuer: letsencrypt
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - {{ .Values.project.slug }}.apps.{{ .Values.domain }}
+      secretName: {{ include "aurora-mesh.fullname" . }}-tls
+  rules:
+    - host: {{ .Values.project.slug }}.apps.{{ .Values.domain }}
+      http:
+        paths:
+          - path: /nova
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "aurora-mesh.fullname" . }}-nova-api
+                port:
+                  number: 80
+          - path: /graphql
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "aurora-mesh.fullname" . }}-ion-graphql
+                port:
+                  number: 80
+          - path: /auth
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "aurora-mesh.fullname" . }}-sentinel-auth
+                port:
+                  number: 80
+          - path: /storage
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "aurora-mesh.fullname" . }}-atlas-storage
+                port:
+                  number: 80
+          - path: /realtime
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "aurora-mesh.fullname" . }}-flux-realtime
+                port:
+                  number: 80
+          - path: /events
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "aurora-mesh.fullname" . }}-pulse-events
+                port:
+                  number: 80
+

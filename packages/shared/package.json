@@ -1,0 +1,24 @@
+{
+  "name": "@aurora/shared",
+  "version": "1.0.0",
+  "description": "Shared utilities and types for Aurora microservices",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch"
+  },
+  "dependencies": {
+    "pg": "^8.11.0",
+    "jsonwebtoken": "^9.0.2",
+    "nats": "^2.19.0",
+    "axios": "^1.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/pg": "^8.10.0",
+    "@types/jsonwebtoken": "^9.0.5",
+    "typescript": "^5.0.0"
+  }
+}
+
